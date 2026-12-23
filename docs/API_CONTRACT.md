@@ -53,7 +53,7 @@ Validation: valid email up to 254 characters, password 8–128 characters, name 
     "id": "...",
     "email": "fan@example.com",
     "name": "A Fan",
-    "role": "user"
+    "role": "fan"
   }
 }
 ```
@@ -69,6 +69,23 @@ Public. Body:
 ```
 
 `200` returns the same mandatory `{token,user}` shape. Errors: `400` validation, `401 INVALID_CREDENTIALS` with a generic message, `429` throttled. Disabled users receive `403`.
+
+### `GET /api/auth/me`
+
+Requires a valid Bearer token. `200`:
+
+```json
+{
+  "user": {
+    "id": "...",
+    "email": "fan@example.com",
+    "name": "A Fan",
+    "role": "fan"
+  }
+}
+```
+
+Errors: `401 AUTH_REQUIRED` for a missing or malformed Bearer header and `401 INVALID_TOKEN` for an invalid, expired, unsupported-algorithm, or deleted-user token.
 
 ## Matches and balls
 

@@ -24,6 +24,9 @@ const environmentSchema = z
     REDIS_URL: z.url().default('redis://localhost:6379'),
     JWT_SECRET: z.string().min(32).optional(),
     JWT_EXPIRES_IN: z.string().min(1).default('1d'),
+    ADMIN_NAME: z.string().min(1).optional(),
+    ADMIN_EMAIL: z.email().optional(),
+    ADMIN_PASSWORD: z.string().min(12).max(128).optional(),
     CLIENT_URL: z.url().default('http://localhost:5173'),
     OPENROUTER_API_KEY: z.string().min(1).optional(),
     OPENROUTER_COMMENTARY_MODEL: z.string().min(1).optional(),
@@ -62,13 +65,21 @@ const environmentSchema = z
     }
   });
 
-export function readEnvironment(source = process.env) {
+export function readEnvironment(
+  source = process.env,
+  { requireJwt = false } = {},
+) {
   const result = environmentSchema.safeParse(source);
   if (!result.success) {
     const details = result.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
       .join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);
+  }
+  if (requireJwt && !result.data.JWT_SECRET) {
+    throw new Error(
+      'Invalid environment configuration: JWT_SECRET is required for the API process',
+    );
   }
   return Object.freeze(result.data);
 }

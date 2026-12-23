@@ -13,8 +13,14 @@ import {
   disconnectRedis,
 } from './config/redis.js';
 import { createReadinessService } from './services/readiness.service.js';
+import { createAuthRateLimiters } from './middleware/auth-rate-limit.js';
+import { User } from './models/user.model.js';
+import { createUserRepository } from './repositories/user.repository.js';
+import { createAuthService } from './services/auth.service.js';
+import { createJwtService } from './services/jwt.service.js';
+import { createPasswordService } from './services/password.service.js';
 
-const config = readEnvironment();
+const config = readEnvironment(process.env, { requireJwt: true });
 const logger = createLogger({ level: config.LOG_LEVEL });
 const redisClient = createRedisClient(config.REDIS_URL, logger);
 let httpServer;
@@ -29,7 +35,26 @@ async function start() {
     mongoConnection: getMongoConnection(),
     redisClient,
   });
-  httpServer = createServer(createApp({ config, readinessService, logger }));
+  await User.init();
+  const userRepository = createUserRepository(User);
+  const jwtService = createJwtService({
+    secret: config.JWT_SECRET,
+    expiresIn: config.JWT_EXPIRES_IN,
+  });
+  const authService = createAuthService({
+    userRepository,
+    passwordService: createPasswordService(),
+    jwtService,
+  });
+  const authDependencies = {
+    authService,
+    jwtService,
+    userRepository,
+    rateLimiters: createAuthRateLimiters(redisClient),
+  };
+  httpServer = createServer(
+    createApp({ config, readinessService, authDependencies, logger }),
+  );
   httpServer.listen(config.PORT, () =>
     logger.info({ port: config.PORT }, 'Krikbuzz server listening'),
   );

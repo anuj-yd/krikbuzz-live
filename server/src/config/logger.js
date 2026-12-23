@@ -8,6 +8,8 @@ export function createLogger({ level = 'info' } = {}) {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.body.password',
+        'body.password',
         '*.password',
         '*.passwordHash',
         '*.token',

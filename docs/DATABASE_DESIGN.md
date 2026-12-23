@@ -38,12 +38,10 @@ erDiagram
 email: normalized lowercase string, required
 passwordHash: string, required, select:false
 name: string 1..80, required
-role: enum(user, admin), default user
-status: enum(active, disabled), default active
-lastLoginAt: date optional
+role: enum(fan, admin), default fan
 ```
 
-Indexes: unique `{ email: 1 }`; optional `{ status: 1 }`. Never return `passwordHash`.
+Indexes: unique `{ email: 1 }`. `passwordHash` uses `select:false` and is never returned publicly. Public signup always writes `role:fan`; only the explicit environment-driven seed command creates an administrator.
 
 ### Match
 

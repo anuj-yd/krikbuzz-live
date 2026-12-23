@@ -14,6 +14,7 @@ Requires Node.js 20.19+, npm 10+, and Docker with Compose.
 npm install
 npm run infra:up
 npm run check:connections
+npm run seed:admin -w @krikbuzz/server
 npm run dev
 ```
 
@@ -51,6 +52,8 @@ server    Express 5 + Mongoose + Redis + BullMQ + Zod + Pino
 ```
 
 `GET /api/health` is process liveness and returns exactly `{"status":"ok"}`. `GET /api/ready` verifies MongoDB and Redis and returns 503 while either is unavailable.
+
+Authentication endpoints are `POST /api/auth/signup`, `POST /api/auth/login`, and `GET /api/auth/me`. Set `JWT_SECRET` to at least 32 random characters before starting the API. To create or rotate an administrator, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in the environment and run `npm run seed:admin -w @krikbuzz/server`. The seed command refuses to promote an existing fan account.
 
 ## Security baseline
 

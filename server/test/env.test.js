@@ -28,4 +28,10 @@ describe('environment validation', () => {
       'JWT_SECRET',
     );
   });
+
+  it('requires a JWT secret when requested by the API process', () => {
+    expect(() => readEnvironment({}, { requireJwt: true })).toThrow(
+      'JWT_SECRET is required for the API process',
+    );
+  });
 });

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "seed:admin": "node scripts/seed-admin.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:connections": "node scripts/check-connections.js",
@@ -13,14 +14,18 @@
     "check:redis": "node scripts/check-redis.js"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "bullmq": "^6.9.1",
     "cors": "^2.8.5",
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "pino": "^9.7.0",
     "pino-http": "^10.4.0",
+    "rate-limit-redis": "^6.0.2",
     "redis": "^6.4.0",
     "zod": "^4.0.0"
   },

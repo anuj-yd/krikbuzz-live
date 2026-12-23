@@ -1,6 +1,7 @@
 services:
   mongo:
     image: mongo:8.0
+    container_name: krikbuzz-mongo
     command: ['mongod', '--replSet', 'rs0', '--bind_ip_all']
     ports: ['27017:27017']
     volumes: ['mongo-data:/data/db']
@@ -13,6 +14,7 @@ services:
       start_period: 10s
   mongo-init:
     image: mongo:8.0
+    container_name: krikbuzz-mongo-init
     depends_on:
       mongo: { condition: service_healthy }
     restart: 'no'
@@ -23,10 +25,11 @@ services:
         'mongo:27017',
         '--quiet',
         '--eval',
-        "try { rs.status() } catch (error) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}) }",
+        "const desired='localhost:27017'; try { const config=rs.conf(); if (config.members[0].host !== desired) { config.members[0].host=desired; rs.reconfig(config,{force:true}) } } catch (error) { rs.initiate({_id:'rs0',members:[{_id:0,host:desired}]}) }",
       ]
   redis:
     image: redis:7.4-alpine
+    container_name: krikbuzz-redis
     command: ['redis-server', '--appendonly', 'yes']
     ports: ['6379:6379']
     volumes: ['redis-data:/data']

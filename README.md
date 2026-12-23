@@ -4,7 +4,7 @@ Production-oriented real-time cricket match centre, delivered in verified phases
 
 ## Phase 1 status
 
-This phase establishes the JavaScript workspace, secure Express API foundation, responsive React/Vite/Tailwind shell, environment validation, structured logging, and local MongoDB replica-set/Redis infrastructure. Match-domain features intentionally remain for later phases.
+This phase establishes the `client` and `server` npm workspaces, secure Express API foundation, responsive React/Vite/Tailwind shell, validated environment, MongoDB replica-set and Redis clients, BullMQ connection configuration, structured logging, request IDs, readiness checks, and local infrastructure. Authentication and match-domain behavior intentionally remain for later phases.
 
 ## Local setup
 
@@ -12,11 +12,14 @@ Requires Node.js 20.19+, npm 10+, and Docker with Compose.
 
 ```bash
 npm install
-docker compose up -d
+npm run infra:up
+npm run check:connections
 npm run dev
 ```
 
-The web app runs at `http://localhost:5173`; the API runs at `http://localhost:3000`. Copy `.env.example` to `.env` to override defaults. Never commit `.env`.
+The client runs at `http://localhost:5173`; the API runs at `http://localhost:4000`. Copy `.env.example` to `.env` to override defaults. Never commit `.env`.
+
+The single-node replica set advertises `localhost:27017` so host processes use `mongodb://localhost:27017/krikbuzz?replicaSet=rs0`. A process inside the Compose network uses `mongodb://mongo:27017/krikbuzz?replicaSet=rs0&directConnection=true`; direct connection avoids resolving the host-only advertised name while retaining transaction support.
 
 ## Commands
 
@@ -26,6 +29,7 @@ npm test
 npm run build
 npm run lint
 npm run format:check
+npm run check:connections
 ```
 
 ## Current API contract
@@ -39,14 +43,14 @@ Remaining endpoints will be introduced phase by phase with their persistence, co
 ## Architecture
 
 ```text
-apps/web  React 19 + Vite + Tailwind CSS
+client    React 19 + Vite + Tailwind CSS + React Router
    | /api (HTTP), /ws (future WebSocket)
-apps/api  Express 5 + Zod + Pino
-   +-- MongoDB replica set (future source of truth)
-   +-- Redis (future Pub/Sub, BullMQ, rate limiting)
+server    Express 5 + Mongoose + Redis + BullMQ + Zod + Pino
+   +-- MongoDB replica set
+   +-- Redis
 ```
 
-MongoDB and Redis are intentionally not connected during API startup in Phase 1. Dependency-aware readiness will arrive with persistence.
+`GET /api/health` is process liveness and returns exactly `{"status":"ok"}`. `GET /api/ready` verifies MongoDB and Redis and returns 503 while either is unavailable.
 
 ## Security baseline
 

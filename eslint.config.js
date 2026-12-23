@@ -7,9 +7,9 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 export default [
   { ignores: ['**/dist/**', '**/coverage/**', '**/node_modules/**'] },
   js.configs.recommended,
-  { files: ['apps/api/**/*.js'], languageOptions: { globals: globals.node } },
+  { files: ['server/**/*.js'], languageOptions: { globals: globals.node } },
   {
-    files: ['apps/web/**/*.{js,jsx}'],
+    files: ['client/**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

@@ -183,11 +183,15 @@ Authenticated user. Body:
 }
 ```
 
-Errors: `400` invalid bucket/range, `401`, `404`, `409 PREDICTION_EXISTS`, `422 PREDICTION_LOCKED` if the over has started or innings is no longer live. Atomic state check and unique index decide conflicts.
+Prediction overs are one-based. The server selects the active cycle. Clients may send `expectedCycleId` to reject stale submissions. Errors include `400` for invalid fields, `401` for missing authentication, `404` for unknown matches, and `409` for duplicate or ineligible predictions. See the [Phase 5 report](PHASE_5_REPORT.md) for the eligibility and settlement rules.
+
+### `GET /api/matches/:id/predictions/me`
+
+Requires a Bearer token. Returns `{"predictions":[...]}` for the authenticated user, newest first, across match cycles.
 
 ### `GET /api/matches/:id/leaderboard`
 
-Public. Optional future `cycleId`; default is active cycle.
+Public. Supply `?cycleId=` for a historical cycle. The default is the active cycle.
 
 `200`:
 
@@ -197,10 +201,11 @@ Public. Optional future `cycleId`; default is active cycle.
   "entries": [
     {
       "rank": 1,
-      "user": { "id": "...", "name": "A Fan" },
+      "userId": "...",
+      "name": "A Fan",
       "points": 23,
-      "correct": 2,
-      "adjacent": 1
+      "predictionsCount": 3,
+      "correctPredictions": 2
     }
   ]
 }

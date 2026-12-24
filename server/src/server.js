@@ -25,6 +25,8 @@ import { startDispatcher } from './websocket/outbox.js';
 import { Match } from './models/match.model.js';
 import { Ball } from './models/ball.model.js';
 import { OutboxEvent } from './models/outbox-event.model.js';
+import { Prediction } from './models/prediction.model.js';
+import { startSettlementWorker } from './services/prediction.service.js';
 
 const config = readEnvironment(process.env, { requireJwt: true });
 const logger = createLogger({ level: config.LOG_LEVEL });
@@ -33,6 +35,7 @@ const publisher = createRedisClient(config.REDIS_URL, logger, 'publisher');
 const subscriber = createRedisClient(config.REDIS_URL, logger, 'subscriber');
 let closeHub;
 let stopDispatcher;
+let stopSettlement;
 let httpServer;
 let shuttingDown = false;
 
@@ -48,6 +51,7 @@ async function start() {
     redisClient,
   });
   await User.init();
+  await Prediction.init();
   const userRepository = createUserRepository(User);
   const jwtService = createJwtService({
     secret: config.JWT_SECRET,
@@ -90,6 +94,7 @@ async function start() {
     logger,
   });
   stopDispatcher = startDispatcher({ Outbox: OutboxEvent, publisher, logger });
+  stopSettlement = startSettlementWorker(logger);
   httpServer.listen(config.PORT, () =>
     logger.info({ port: config.PORT }, 'Krikbuzz server listening'),
   );
@@ -106,6 +111,7 @@ async function shutdown(signal, exitCode = 0) {
   forceExit.unref();
   try {
     closeHub?.();
+    await stopSettlement?.();
     await stopDispatcher?.();
     if (httpServer)
       await new Promise((resolve, reject) =>

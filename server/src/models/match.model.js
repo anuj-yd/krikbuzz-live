@@ -24,6 +24,7 @@ const teamSchema = new mongoose.Schema(
 
 const matchSchema = new mongoose.Schema(
   {
+    predictionRevision: { type: Number, default: 0 },
     publicId: { type: String, required: true, unique: true },
     name: { type: String, required: true },
     format: { type: String, enum: ['T20'], default: 'T20' },

@@ -108,6 +108,8 @@ export function createDeliveryService({
           if (transition.overCompleted || transition.inningsCompleted) {
             over.status = 'completed';
             over.completedAt = occurredAt;
+            over.settlementPending = true;
+            over.endsInnings = transition.inningsCompleted;
           }
           await over.save({ session });
 

@@ -1,4 +1,14 @@
 import mongoose from 'mongoose';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import WebSocket from 'ws';
+import { Prediction } from '../src/models/prediction.model.js';
+import {
+  predictionPoints,
+  settleOver,
+} from '../src/services/prediction.service.js';
+import { attachHub } from '../src/websocket/hub.js';
+import { startDispatcher } from '../src/websocket/outbox.js';
 import { createClient } from 'redis';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -124,6 +134,7 @@ beforeAll(async () => {
     Over.init(),
     OutboxEvent.init(),
     User.init(),
+    Prediction.init(),
   ]);
   userRepository = createUserRepository(User);
   jwtService = createJwtService({
@@ -146,6 +157,7 @@ beforeEach(async () => {
     Over.deleteMany({}),
     OutboxEvent.deleteMany({}),
     User.deleteMany({}),
+    Prediction.deleteMany({}),
   ]);
   await redisClient.del('simulator:turn:demo', 'simulator:leader:demo');
 });
@@ -159,6 +171,7 @@ afterAll(async () => {
     Over.deleteMany({}),
     OutboxEvent.deleteMany({}),
     User.deleteMany({}),
+    Prediction.deleteMany({}),
   ]);
   await redisClient.del('simulator:turn:demo', 'simulator:leader:demo');
   await redisClient.quit();
@@ -166,6 +179,207 @@ afterAll(async () => {
 });
 
 describe('persistent delivery pipeline and match API', () => {
+  it('validates submissions and arbitrates concurrent duplicates', async () => {
+    await seedDemo();
+    const app = testApp(dependencies());
+    const fan = await createUser('fan', 'predict@example.test');
+    const endpoint = '/api/matches/demo/predictions';
+    const payload = { innings: 1, over: 1, bucket: '6-10' };
+    const submit = (body) =>
+      request(app)
+        .post(endpoint)
+        .set('authorization', `Bearer ${fan.token}`)
+        .send(body);
+    expect((await request(app).post(endpoint).send(payload)).status).toBe(401);
+    expect((await submit({ ...payload, bucket: 'bad' })).status).toBe(400);
+    expect((await submit({ ...payload, userId: fan.user.id })).status).toBe(
+      400,
+    );
+    const responses = await Promise.all([submit(payload), submit(payload)]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect((await submit(payload)).status).toBe(409);
+    const history = await request(app)
+      .get(`${endpoint}/me`)
+      .set('authorization', `Bearer ${fan.token}`);
+    expect(history.body.predictions).toHaveLength(1);
+  });
+
+  it('serializes prediction acceptance against a concurrent illegal opening delivery', async () => {
+    const match = await seedDemo();
+    const fan = await createUser('fan', 'race@example.test');
+    const deps = dependencies([{ extraType: 'wide', extraRuns: 1 }]);
+    const app = testApp(deps);
+    const submit = () =>
+      request(app)
+        .post('/api/matches/demo/predictions')
+        .set('authorization', `Bearer ${fan.token}`)
+        .send({ innings: 1, over: 1, bucket: '0-5' });
+    const [ball, response] = await Promise.all([
+      deps.simulationCoordinator.runDelivery('demo'),
+      submit(),
+    ]);
+    expect(ball.isLegal).toBe(false);
+    expect([201, 409]).toContain(response.status);
+    expect(await Prediction.countDocuments({ matchId: match._id })).toBe(
+      response.status === 201 ? 1 : 0,
+    );
+    expect((await submit()).status).toBe(409);
+    expect((await Match.findById(match._id)).currentInnings.legalBalls).toBe(0);
+  });
+
+  it('settles all nine scoring combinations', () => {
+    const values = ['0-5', '6-10', '11+'];
+    expect(
+      values.map((actual) =>
+        values.map((predicted) => predictionPoints(predicted, actual)),
+      ),
+    ).toEqual([
+      [10, 3, 0],
+      [3, 10, 3],
+      [0, 3, 10],
+    ]);
+  });
+
+  it('settles extras once and broadcasts a cycle-scoped leaderboard refresh', async () => {
+    const match = await seedDemo();
+    const fan = await createUser('fan', 'leader@example.test');
+    const deps = dependencies([
+      { extraType: 'wide', extraRuns: 2 },
+      { batterRuns: 1 },
+    ]);
+    const app = testApp(deps);
+    const subscriber = redisClient.duplicate();
+    const publisher = redisClient.duplicate();
+    await Promise.all([subscriber.connect(), publisher.connect()]);
+    const server = createServer(app);
+    const closeHub = await attachHub({
+      server,
+      subscriber,
+      Match,
+      Ball,
+      origin: 'http://localhost:5173',
+      logger,
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const socket = new WebSocket(
+      `ws://127.0.0.1:${server.address().port}/ws?matchId=demo&since=0`,
+    );
+    const events = [];
+    socket.on('message', (data) => events.push(JSON.parse(data)));
+    let stopDispatch;
+    try {
+      await expect
+        .poll(() => events.some(({ type }) => type === 'replay_complete'))
+        .toBe(true);
+      expect(
+        (
+          await request(app)
+            .post('/api/matches/demo/predictions')
+            .set('authorization', `Bearer ${fan.token}`)
+            .send({ innings: 1, over: 1, bucket: '6-10' })
+        ).status,
+      ).toBe(201);
+      for (let i = 0; i < 7; i += 1)
+        await deps.simulationCoordinator.runDelivery('demo');
+      const over = await Over.findOne({ matchId: match._id, number: 0 });
+      expect(over.runs).toBe(8);
+      const settlements = await Promise.all([
+        settleOver(over.id),
+        settleOver(over.id),
+      ]);
+      expect(settlements.filter(Boolean)).toHaveLength(1);
+      stopDispatch = startDispatcher({
+        Outbox: OutboxEvent,
+        publisher,
+        logger,
+      });
+      await expect
+        .poll(() => events.some(({ type }) => type === 'leaderboard'))
+        .toBe(true);
+      const response = await request(app).get('/api/matches/demo/leaderboard');
+      expect(response.body.entries).toEqual([
+        {
+          rank: 1,
+          userId: fan.user.id,
+          name: fan.user.name,
+          points: 10,
+          predictionsCount: 1,
+          correctPredictions: 1,
+        },
+      ]);
+      expect(events.find(({ type }) => type === 'leaderboard')).toMatchObject({
+        cycleId: String(match.currentCycleId),
+      });
+      expect(
+        events.find(({ type }) => type === 'leaderboard'),
+      ).not.toHaveProperty('seq');
+    } finally {
+      closeHub();
+      await stopDispatch?.();
+      await new Promise((resolve) => server.close(resolve));
+      await Promise.all([subscriber.quit(), publisher.quit()]);
+    }
+  });
+
+  it('voids incomplete and unstarted overs and resets eligibility for a new cycle', async () => {
+    const match = await seedDemo();
+    const fan = await createUser('fan', 'void@example.test');
+    const first = { ...match.currentInnings, status: 'completed', runs: 1 };
+    const chase = createInningsState({
+      inningsNumber: 2,
+      battingTeam: DEMO_TEAMS[1],
+      bowlingTeam: DEMO_TEAMS[0],
+      target: 2,
+    });
+    await Match.updateOne(
+      { _id: match._id },
+      { $set: { firstInnings: first, currentInnings: chase } },
+    );
+    await Innings.create({
+      matchId: match._id,
+      cycleId: match.currentCycleId,
+      cycleNumber: 1,
+      number: 2,
+      state: chase,
+    });
+    const deps = dependencies([{ batterRuns: 1 }]);
+    const app = testApp(deps);
+    const submit = (body) =>
+      request(app)
+        .post('/api/matches/demo/predictions')
+        .set('authorization', `Bearer ${fan.token}`)
+        .send(body);
+    expect((await submit({ innings: 2, over: 1, bucket: '0-5' })).status).toBe(
+      201,
+    );
+    await deps.simulationCoordinator.runDelivery('demo');
+    expect((await submit({ innings: 2, over: 2, bucket: '0-5' })).status).toBe(
+      201,
+    );
+    await deps.simulationCoordinator.runDelivery('demo');
+    const over = await Over.findOne({ matchId: match._id, innings: 2 });
+    expect(await settleOver(over.id)).toBe(true);
+    expect(await Prediction.countDocuments({ status: 'void', points: 0 })).toBe(
+      2,
+    );
+    expect(
+      (
+        await submit({
+          innings: 1,
+          over: 1,
+          bucket: '0-5',
+          expectedCycleId: String(match.currentCycleId),
+        })
+      ).status,
+    ).toBe(409);
+    expect((await submit({ innings: 1, over: 1, bucket: '0-5' })).status).toBe(
+      201,
+    );
+    expect(
+      (await request(app).get('/api/matches/demo/leaderboard')).body.entries,
+    ).toEqual([]);
+  });
   it('seeds and returns the fictional public demo match', async () => {
     await seedDemo();
     const response = await request(testApp(dependencies())).get('/api/matches');

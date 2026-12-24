@@ -91,7 +91,7 @@ For a normally completed six-legal-ball over, bucket the over total and award:
 
 Settlement updates predictions and leaderboard entries in one transaction and is idempotent.
 
-If the innings ends during an over because a chase succeeds or 10 wickets fall, the over is `completed` and settled using the actual runs scored. If the match or innings is administratively abandoned before normal sporting completion, every pending prediction for the incomplete over is `void`, awards zero points, and increments the leaderboard void count. Unstarted future-over predictions are also void. A crash does not void an over; recovery continues it.
+Only overs with six legal balls settle for points. When an innings ends early because the chase succeeds or ten wickets fall, predictions for the incomplete over and any unstarted overs in that innings are void. Void predictions remain visible in history and are excluded from the leaderboard. A crash leaves predictions pending until play resumes.
 
 ## Unsupported edge cases
 

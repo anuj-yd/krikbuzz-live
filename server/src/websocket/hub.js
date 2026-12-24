@@ -126,6 +126,10 @@ export async function attachHub({
     if (!room) return;
     try {
       const ball = JSON.parse(raw);
+      if (ball.type === 'leaderboard' && ball.matchId === room.id) {
+        for (const client of room.clients) send(client, raw);
+        return;
+      }
       if (
         !Number.isSafeInteger(ball.seq) ||
         ball.matchId !== room.id ||

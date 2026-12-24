@@ -10,7 +10,7 @@ export function startDispatcher({ Outbox, publisher, logger }) {
       const claim = randomUUID();
       const event = await Outbox.findOneAndUpdate(
         {
-          type: 'ball.persisted',
+          type: { $in: ['ball.persisted', 'leaderboard.updated'] },
           status: { $in: ['pending', 'processing'] },
           availableAt: { $lte: new Date() },
         },

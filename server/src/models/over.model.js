@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 const overSchema = new mongoose.Schema(
   {
+    settlementPending: { type: Boolean, default: false, index: true },
+    endsInnings: { type: Boolean, default: false },
     matchId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Match',

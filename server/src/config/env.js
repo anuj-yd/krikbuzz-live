@@ -7,6 +7,11 @@ const environmentBoolean = (defaultValue) =>
     .default(defaultValue)
     .transform((value) => value === 'true');
 
+const optionalProviderSetting = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
 const environmentSchema = z
   .object({
     PORT: z.coerce.number().int().positive().max(65535).default(4000),
@@ -28,11 +33,18 @@ const environmentSchema = z
     ADMIN_EMAIL: z.email().optional(),
     ADMIN_PASSWORD: z.string().min(12).max(128).optional(),
     CLIENT_URL: z.url().default('http://localhost:5173'),
-    OPENROUTER_API_KEY: z.string().min(1).optional(),
-    OPENROUTER_COMMENTARY_MODEL: z.string().min(1).optional(),
-    OPENROUTER_ASK_MODEL: z.string().min(1).optional(),
-    OPENROUTER_MODERATION_MODEL: z.string().min(1).optional(),
+    OPENROUTER_API_KEY: optionalProviderSetting,
+    OPENROUTER_COMMENTARY_MODEL: optionalProviderSetting,
+    OPENROUTER_ASK_MODEL: optionalProviderSetting,
+    OPENROUTER_MODERATION_MODEL: optionalProviderSetting,
     OPENROUTER_BASE_URL: z.url().default('https://openrouter.ai/api/v1'),
+    OPENROUTER_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(100)
+      .max(10000)
+      .default(2000),
+    OPENROUTER_RETRIES: z.coerce.number().int().min(0).max(2).default(1),
     AI_ENABLED: environmentBoolean('false'),
     SIMULATOR_ENABLED: environmentBoolean('true'),
     SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).default(3000),

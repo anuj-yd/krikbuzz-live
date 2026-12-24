@@ -225,7 +225,6 @@ Authenticated user. Body: `{ "text": "What a shot!" }`; normalized length 1–50
 {
   "message": {
     "id": "...",
-    "matchId": "demo",
     "user": { "id": "...", "name": "A Fan" },
     "text": "What a shot!",
     "createdAt": "2026-12-23T16:15:02.000Z"
@@ -233,7 +232,11 @@ Authenticated user. Body: `{ "text": "What a shot!" }`; normalized length 1–50
 }
 ```
 
-Errors: `400`, `401`, `404`, `422 ABUSIVE_MESSAGE`, `429 CHAT_RATE_LIMITED` after five accepted attempts in ten seconds across all API instances, `503 MODERATION_UNAVAILABLE`. Rejected messages are never broadcast as visible chat.
+Errors include `400` for invalid text, `401` for missing authentication, `404` for missing matches, `422 CHAT_REJECTED`, and `429 CHAT_RATE_LIMITED` with `Retry-After` after five attempts in a rolling ten-second window across instances. Moderation or limiter unavailability returns `503`.
+
+### `GET /api/matches/:id/chat`
+
+Public. Optional `limit` defaults to 25 and accepts 1–100. Pass the previous page's `nextCursor` as `before`. Returns `{messages,nextCursor}` with approved messages newest first. A null cursor marks the end.
 
 ## Grounded questions
 

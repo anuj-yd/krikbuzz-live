@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { registerChatRoutes } from './chat.routes.js';
 import { z } from 'zod';
 import {
   leaderboard,
@@ -18,6 +19,7 @@ export function createMatchRouter({
   matchService,
   simulationCoordinator,
   authDependencies,
+  chatDependencies,
 }) {
   const router = Router();
   const controller = createMatchController({
@@ -30,6 +32,8 @@ export function createMatchRouter({
     toPublicUser: authDependencies.authService.getPublicUser,
   });
   router.get('/', controller.list);
+  if (chatDependencies)
+    registerChatRoutes(router, authenticated, chatDependencies);
   router.get('/:id', controller.details);
   router.get('/:id/balls', validateQuery(ballsQuerySchema), controller.balls);
   const cycleId = z

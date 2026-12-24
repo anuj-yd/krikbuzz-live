@@ -14,7 +14,8 @@
     "test:coverage": "vitest run --coverage",
     "check:connections": "node scripts/check-connections.js",
     "check:mongo": "node scripts/check-mongo-transaction.js",
-    "check:redis": "node scripts/check-redis.js"
+    "check:redis": "node scripts/check-redis.js",
+    "check:moderation": "node scripts/check-chat-moderation.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

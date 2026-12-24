@@ -1,14 +1,35 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { AppShell } from '../src/app/shell.jsx';
+import { FanChat } from '../src/app/fan-chat.jsx';
 
 describe('AppShell', () => {
+  it('renders chat text and display names without interpreting markup', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    const text = '<img src=x onerror=alert(1)>';
+    queryClient.setQueryData(['demo', 'chat'], {
+      messages: [{ id: 'fixture', user: { name: '<b>Fan</b>' }, text }],
+    });
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <FanChat />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText('<b>Fan</b>')).toBeInTheDocument();
+    expect(container.querySelector('img, b')).toBeNull();
+  });
   it('renders the accessible Phase 1 shell', () => {
     render(
-      <MemoryRouter>
-        <AppShell />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <AppShell />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     expect(
       screen.getByRole('heading', { level: 1, name: /every ball/i }),

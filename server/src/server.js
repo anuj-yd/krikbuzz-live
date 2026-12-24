@@ -27,6 +27,10 @@ import { Ball } from './models/ball.model.js';
 import { OutboxEvent } from './models/outbox-event.model.js';
 import { Prediction } from './models/prediction.model.js';
 import { startSettlementWorker } from './services/prediction.service.js';
+import { ChatMessage } from './models/chat-message.model.js';
+import { createChatService } from './services/chat.service.js';
+import { createChatModerator } from './services/chat-moderation.js';
+import { createOpenRouterClient } from './services/openrouter.client.js';
 
 const config = readEnvironment(process.env, { requireJwt: true });
 const logger = createLogger({ level: config.LOG_LEVEL });
@@ -52,6 +56,7 @@ async function start() {
   });
   await User.init();
   await Prediction.init();
+  await ChatMessage.init();
   const userRepository = createUserRepository(User);
   const jwtService = createJwtService({
     secret: config.JWT_SECRET,
@@ -73,6 +78,20 @@ async function start() {
     simulatorSeed: config.SIMULATOR_SEED,
   });
   const matchDependencies = {
+    chatDependencies: {
+      redisClient,
+      chatService: createChatService(
+        createChatModerator(
+          createOpenRouterClient({
+            apiKey: config.OPENROUTER_API_KEY,
+            baseUrl: config.OPENROUTER_BASE_URL,
+            timeoutMs: config.OPENROUTER_TIMEOUT_MS,
+            retries: config.OPENROUTER_RETRIES,
+          }),
+          config.OPENROUTER_MODERATION_MODEL,
+        ),
+      ),
+    },
     matchService: cricketDomain.matchService,
     simulationCoordinator: cricketDomain.simulationCoordinator,
   };

@@ -126,7 +126,10 @@ export async function attachHub({
     if (!room) return;
     try {
       const ball = JSON.parse(raw);
-      if (ball.type === 'leaderboard' && ball.matchId === room.id) {
+      if (
+        ['leaderboard', 'chat'].includes(ball.type) &&
+        ball.matchId === room.id
+      ) {
         for (const client of room.clients) send(client, raw);
         return;
       }

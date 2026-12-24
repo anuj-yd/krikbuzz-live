@@ -8,9 +8,10 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w @krikbuzz/server\" \"npm run dev -w @krikbuzz/client\"",
+    "dev": "concurrently -n server,simulator,client -c blue,magenta,green \"npm run dev -w @krikbuzz/server\" \"npm run dev:simulator -w @krikbuzz/server\" \"npm run dev -w @krikbuzz/client\"",
     "dev:server": "npm run dev -w @krikbuzz/server",
     "dev:client": "npm run dev -w @krikbuzz/client",
+    "dev:simulator": "npm run dev:simulator -w @krikbuzz/server",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",

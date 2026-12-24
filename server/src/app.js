@@ -7,12 +7,14 @@ import { createLogger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { createHealthRouter } from './routes/health.routes.js';
+import { createMatchRouter } from './routes/match.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 
 export function createApp({
   config,
   readinessService,
   authDependencies,
+  matchDependencies,
   logger = createLogger({ level: config.LOG_LEVEL }),
 }) {
   const app = express();
@@ -27,6 +29,11 @@ export function createApp({
   app.use('/api', createHealthRouter(readinessService));
   if (authDependencies)
     app.use('/api/auth', createAuthRouter(authDependencies));
+  if (matchDependencies)
+    app.use(
+      '/api/matches',
+      createMatchRouter({ ...matchDependencies, authDependencies }),
+    );
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

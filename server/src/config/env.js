@@ -36,6 +36,7 @@ const environmentSchema = z
     AI_ENABLED: environmentBoolean('false'),
     SIMULATOR_ENABLED: environmentBoolean('true'),
     SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).default(3000),
+    SIMULATOR_SEED: z.coerce.number().int().optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

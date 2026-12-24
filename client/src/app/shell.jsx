@@ -53,9 +53,9 @@ export function AppShell() {
               Application infrastructure
             </h2>
             <p className="mt-4 leading-7 text-stone-300">
-              The client shell, API, database, Redis, and background-job
-              foundations are configured. Match behavior arrives in a later
-              phase.
+              The always-live demo uses clearly fictional teams, players, and
+              computer-generated delivery outcomes. It is simulated match data,
+              not a real sporting event.
             </p>
           </article>
         </section>

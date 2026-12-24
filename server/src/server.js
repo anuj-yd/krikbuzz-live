@@ -13,16 +13,26 @@ import {
   disconnectRedis,
 } from './config/redis.js';
 import { createReadinessService } from './services/readiness.service.js';
+import { createCricketDomain } from './services/cricket-domain.js';
 import { createAuthRateLimiters } from './middleware/auth-rate-limit.js';
 import { User } from './models/user.model.js';
 import { createUserRepository } from './repositories/user.repository.js';
 import { createAuthService } from './services/auth.service.js';
 import { createJwtService } from './services/jwt.service.js';
 import { createPasswordService } from './services/password.service.js';
+import { attachHub } from './websocket/hub.js';
+import { startDispatcher } from './websocket/outbox.js';
+import { Match } from './models/match.model.js';
+import { Ball } from './models/ball.model.js';
+import { OutboxEvent } from './models/outbox-event.model.js';
 
 const config = readEnvironment(process.env, { requireJwt: true });
 const logger = createLogger({ level: config.LOG_LEVEL });
 const redisClient = createRedisClient(config.REDIS_URL, logger);
+const publisher = createRedisClient(config.REDIS_URL, logger, 'publisher');
+const subscriber = createRedisClient(config.REDIS_URL, logger, 'subscriber');
+let closeHub;
+let stopDispatcher;
 let httpServer;
 let shuttingDown = false;
 
@@ -30,6 +40,8 @@ async function start() {
   await Promise.all([
     connectMongo(config.MONGODB_URI, logger),
     connectRedis(redisClient, logger),
+    connectRedis(publisher, logger),
+    connectRedis(subscriber, logger),
   ]);
   const readinessService = createReadinessService({
     mongoConnection: getMongoConnection(),
@@ -52,9 +64,32 @@ async function start() {
     userRepository,
     rateLimiters: createAuthRateLimiters(redisClient),
   };
+  const cricketDomain = await createCricketDomain({
+    redisClient,
+    simulatorSeed: config.SIMULATOR_SEED,
+  });
+  const matchDependencies = {
+    matchService: cricketDomain.matchService,
+    simulationCoordinator: cricketDomain.simulationCoordinator,
+  };
   httpServer = createServer(
-    createApp({ config, readinessService, authDependencies, logger }),
+    createApp({
+      config,
+      readinessService,
+      authDependencies,
+      matchDependencies,
+      logger,
+    }),
   );
+  closeHub = await attachHub({
+    server: httpServer,
+    subscriber,
+    Match,
+    Ball,
+    origin: config.CLIENT_URL,
+    logger,
+  });
+  stopDispatcher = startDispatcher({ Outbox: OutboxEvent, publisher, logger });
   httpServer.listen(config.PORT, () =>
     logger.info({ port: config.PORT }, 'Krikbuzz server listening'),
   );
@@ -70,11 +105,18 @@ async function shutdown(signal, exitCode = 0) {
   }, 10_000);
   forceExit.unref();
   try {
+    closeHub?.();
+    await stopDispatcher?.();
     if (httpServer)
       await new Promise((resolve, reject) =>
         httpServer.close((error) => (error ? reject(error) : resolve())),
       );
-    await Promise.allSettled([disconnectMongo(), disconnectRedis(redisClient)]);
+    await Promise.allSettled([
+      disconnectMongo(),
+      disconnectRedis(redisClient),
+      disconnectRedis(publisher),
+      disconnectRedis(subscriber),
+    ]);
     clearTimeout(forceExit);
     process.exit(exitCode);
   } catch (error) {

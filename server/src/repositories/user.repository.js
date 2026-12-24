@@ -25,7 +25,7 @@ export function createUserRepository(UserModel) {
       return UserModel.findOneAndUpdate(
         { _id: id, role: 'admin' },
         { $set: { name, passwordHash } },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).exec();
     },
   };

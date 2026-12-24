@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "start:simulator": "node src/simulator/process.js",
+    "dev:simulator": "node --watch src/simulator/process.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "seed:admin": "node scripts/seed-admin.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -27,6 +30,7 @@
     "pino-http": "^10.4.0",
     "rate-limit-redis": "^6.0.2",
     "redis": "^6.4.0",
+    "ws": "^8.23.4",
     "zod": "^4.0.0"
   },
   "devDependencies": {

@@ -16,6 +16,8 @@ function frame(ball, matchId) {
     ball: ball.delivery,
     runs: ball.runs.total,
     isLegal: ball.isLegal,
+    wicket: ball.wicket,
+    extras: ball.extras,
     score: ball.score,
     persistedAt: ball.createdAt,
     commentary: ball.extras ? deliveryLines(ball)[0] : undefined,

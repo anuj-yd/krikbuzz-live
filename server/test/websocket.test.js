@@ -10,6 +10,88 @@ afterEach(async () => {
   while (cleanup.length) await cleanup.pop()();
 });
 
+it('bounds a paused native client and replays the remainder after reconnect', async () => {
+  const server = createServer();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const high = 1600;
+  const padding = 'x'.repeat(8192);
+  let padded = true;
+  cleanup.push(() => new Promise((resolve) => server.close(resolve)));
+  cleanup.push(
+    await attachHub({
+      server,
+      origin: 'http://localhost:5173',
+      logger: { debug() {}, warn() {} },
+      subscriber: { async pSubscribe() {} },
+      Match: {
+        findOne: () => ({
+          select: () => ({
+            lean: async () => {
+              await gate;
+              return { _id: 'fixture', lastCommittedSeq: high };
+            },
+          }),
+        }),
+      },
+      Ball: {
+        find: ({ seq }) => ({
+          sort: () => ({
+            limit: (limit) => ({
+              lean: async () =>
+                Array.from(
+                  { length: Math.min(limit, seq.$lte - seq.$gt) },
+                  (_, index) => ({
+                    seq: seq.$gt + index + 1,
+                    runs: { total: 0 },
+                    cycleId: 'fixture',
+                    innings: 1,
+                    over: 0,
+                    delivery: 1,
+                    score: padded ? { padding } : {},
+                    isLegal: true,
+                  }),
+                ),
+            }),
+          }),
+        }),
+      },
+    }),
+  );
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = `ws://127.0.0.1:${server.address().port}/ws?matchId=demo&since=`;
+  const invalid = new WebSocket(origin + '0', {
+    origin: 'https://invalid.example',
+  });
+  const [originError] = await once(invalid, 'error');
+  expect(originError.message).toContain('400');
+  const received = [];
+  const record = (ws) => {
+    cleanup.push(() => ws.terminate());
+    ws.on('message', (raw) => {
+      const ball = JSON.parse(raw);
+      if (ball.type === 'ball') received.push(ball.seq);
+    });
+  };
+  const slow = new WebSocket(origin + '0');
+  record(slow);
+  await once(slow, 'open');
+  slow.pause();
+  const closed = once(slow, 'close');
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  slow.resume();
+  await closed;
+  expect(received.length).toBeLessThan(high);
+  padded = false;
+  record(new WebSocket(origin + String(received.at(-1) ?? 0)));
+  await expect.poll(() => received.length, { timeout: 4000 }).toBe(high);
+  expect(received.every((seq, index) => seq === index + 1)).toBe(true);
+}, 8000);
+
 it('repairs a delivery missed during a real Redis subscriber disconnect', async () => {
   const url = process.env.REDIS_URL ?? 'redis://localhost:6379';
   const publisher = createClient({ url });

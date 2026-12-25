@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { readEnvironment } from '../src/config/env.js';
 import { createOpenRouterClient } from '../src/services/openrouter.client.js';
 import {
   groundedText,
@@ -7,6 +7,7 @@ import {
 
 if (process.env.RUN_OPENROUTER_SMOKE !== '1')
   throw new Error('Set RUN_OPENROUTER_SMOKE=1 to enable paid provider calls');
+const config = readEnvironment();
 const commentaryModel = process.env.OPENROUTER_COMMENTARY_MODEL;
 const askModel = process.env.OPENROUTER_ASK_MODEL;
 if (!process.env.OPENROUTER_API_KEY || !commentaryModel || !askModel)
@@ -14,6 +15,9 @@ if (!process.env.OPENROUTER_API_KEY || !commentaryModel || !askModel)
 const client = createOpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
   baseUrl: process.env.OPENROUTER_BASE_URL,
+  timeoutMs: config.OPENROUTER_TIMEOUT_MS,
+  retries: config.OPENROUTER_RETRIES,
+  maxTokens: config.OPENROUTER_MAX_OUTPUT_TOKENS,
 });
 const facts = {
   batter: 'Player A',

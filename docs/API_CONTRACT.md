@@ -152,10 +152,10 @@ Public score stream; optional bearer token may be supplied according to deployme
 Initial control message after replay:
 
 ```json
-{ "type": "ready", "matchId": "demo", "lastSeq": 34, "protocolVersion": 1 }
+{ "type": "replay_complete", "matchId": "demo", "seq": 34 }
 ```
 
-Error messages have `{ "type":"error", "code", "message" }`. Invalid upgrade requests receive HTTP `400`; missing match receives `404`. Server closes use documented retryable codes for heartbeat timeout, slow consumer, and shutdown. Clients deduplicate by sequence and reconnect using their last contiguous sequence.
+Invalid upgrade requests receive HTTP `400`. Unknown matches and cursors ahead of persisted history close with code `1008`. Slow or dead sockets may be terminated. Clients reconnect using their last contiguous sequence.
 
 ## Predictions
 
@@ -258,13 +258,16 @@ Unsupported questions return `200` with `{"answer":"I don't have enough match da
 
 Authenticated admin only. Body may be empty. It requests or triggers one simulation step according to environment policy; it does not bypass fencing or scoring transactions.
 
-`202`:
+`201`:
 
 ```json
-{ "status": "accepted", "matchId": "demo" }
+{
+  "operation": "delivery",
+  "ball": { "type": "ball", "matchId": "demo", "seq": 34 }
+}
 ```
 
-Errors: `401`, `403`, `404`, `409 SIMULATOR_BUSY`, `422 MATCH_NOT_SIMULATABLE`. Role enforcement is server-side.
+The example shows selected ball fields. Errors include `400` for invalid operations, `401`, `403`, `404`, and `409 SIMULATOR_BUSY`. The HTTP response follows commit.
 
 ## Additional read endpoints
 

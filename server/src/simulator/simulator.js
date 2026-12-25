@@ -12,14 +12,15 @@ export function createSimulator({
   async function schedule() {
     if (stopped) return;
     const tickStartedAt = Date.now();
-    if (!lease)
-      lease = await coordinator.acquireLeadership(
-        publicId,
-        Math.max(intervalMs * 3, 10_000),
-      );
-    if (lease && !running) {
-      running = true;
-      try {
+    if (running) return;
+    running = true;
+    try {
+      if (!lease)
+        lease = await coordinator.acquireLeadership(
+          publicId,
+          Math.max(intervalMs * 3, 10_000),
+        );
+      if (lease && !stopped) {
         const renewed = await lease.renew();
         if (!renewed) lease = null;
         else {
@@ -29,12 +30,13 @@ export function createSimulator({
             'Simulated delivery committed',
           );
         }
-      } catch (error) {
-        logger.error({ err: error }, 'Simulator tick failed');
-      } finally {
-        running = false;
       }
+    } catch (error) {
+      logger.error({ err: error }, 'Simulator tick failed');
+    } finally {
+      running = false;
     }
+    if (stopped) return;
     const nextDelay = Math.max(intervalMs - (Date.now() - tickStartedAt), 0);
     timer = setTimeout(() => void schedule(), nextDelay);
   }

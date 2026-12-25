@@ -215,13 +215,14 @@ describe('persistent delivery pipeline and match API', () => {
         return { text: candidates[1] };
       },
     };
-    const stopAi = startAiPipeline({
+    const options = {
       connection: createBullMqConnectionOptions(redisUrl),
       client: ai,
       model: 'fixture',
       logger,
       queueName: `krikbuzz-test-${randomUUID()}`,
-    });
+    };
+    let stopAi = startAiPipeline(options);
     const publisher = redisClient.duplicate();
     await publisher.connect();
     const stopDispatch = startDispatcher({
@@ -255,7 +256,28 @@ describe('persistent delivery pipeline and match API', () => {
               ?.status,
         )
         .toBe('fallback');
+      await stopAi();
+      stopAi = undefined;
       expect((await coordinator.runDelivery('demo')).seq).toBe(3);
+      await expect
+        .poll(() =>
+          OutboxEvent.exists({
+            matchId: match._id,
+            seq: 3,
+            type: 'ball.persisted',
+            status: 'published',
+          }),
+        )
+        .toBeTruthy();
+      expect(
+        await AiArtifact.findById(jobId('commentary', match.id, 3)),
+      ).toBeNull();
+      stopAi = startAiPipeline(options);
+      await expect
+        .poll(() =>
+          AiArtifact.exists({ _id: jobId('commentary', match.id, 3) }),
+        )
+        .toBeTruthy();
       await processAiJob(
         { kind: 'commentary', matchId: match.id, publicId: 'demo', seq: 1 },
         { client: ai, model: 'fixture', logger },
@@ -265,11 +287,50 @@ describe('persistent delivery pipeline and match API', () => {
       ).toBe(1);
     } finally {
       unblock();
-      await stopAi();
+      await stopAi?.();
       await stopDispatch();
       await publisher.quit();
     }
   }, 12_000);
+
+  it('reclaims a published ball after a lost outbox acknowledgement without duplicating records', async () => {
+    const match = await seedDemo();
+    const client = redisClient.duplicate();
+    const publisher = redisClient.duplicate();
+    await Promise.all([client.connect(), publisher.connect()]);
+    const received = [];
+    await client.subscribe('krikbuzz:balls:demo', (payload) =>
+      received.push(JSON.parse(payload).seq),
+    );
+    const stop = startDispatcher({ Outbox: OutboxEvent, publisher, logger });
+    try {
+      await dependencies().simulationCoordinator.runDelivery('demo');
+      const filter = { matchId: match._id, seq: 1, type: 'ball.persisted' };
+      await expect
+        .poll(() =>
+          OutboxEvent.exists({ ...filter, status: 'published', attempts: 1 }),
+        )
+        .toBeTruthy();
+      await OutboxEvent.updateOne(filter, {
+        $set: {
+          status: 'processing',
+          availableAt: new Date(0),
+          claim: 'expired-test-claim',
+        },
+      });
+      await expect
+        .poll(() =>
+          OutboxEvent.exists({ ...filter, status: 'published', attempts: 2 }),
+        )
+        .toBeTruthy();
+      expect(received).toEqual([1, 1]);
+      expect(await Ball.countDocuments({ matchId: match._id })).toBe(1);
+      expect(await OutboxEvent.countDocuments(filter)).toBe(1);
+    } finally {
+      await stop();
+      await Promise.all([client.quit(), publisher.quit()]);
+    }
+  });
 
   it('answers snapshot statistics and rejects fabricated answers and injected intents', async () => {
     await seedDemo();
@@ -558,8 +619,11 @@ describe('persistent delivery pipeline and match API', () => {
     expect((await submit({ ...payload, userId: fan.user.id })).status).toBe(
       400,
     );
-    const responses = await Promise.all([submit(payload), submit(payload)]);
-    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, () => submit(payload)),
+    );
+    expect(responses.filter(({ status }) => status === 201)).toHaveLength(1);
+    expect(responses.filter(({ status }) => status === 409)).toHaveLength(49);
     expect((await submit(payload)).status).toBe(409);
     const history = await request(app)
       .get(`${endpoint}/me`)

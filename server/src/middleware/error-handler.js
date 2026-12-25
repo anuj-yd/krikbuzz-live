@@ -10,7 +10,21 @@ export function notFoundHandler(request, _response, next) {
 }
 
 export function errorHandler(error, request, response, next) {
-  void next;
+  if (response.headersSent) return next(error);
+  if (['entity.parse.failed', 'entity.too.large'].includes(error.type)) {
+    const tooLarge = error.type === 'entity.too.large';
+    request.log?.warn(
+      { requestId: request.id, type: error.type },
+      'Rejected request body',
+    );
+    return response.status(tooLarge ? 413 : 400).json({
+      error: {
+        code: tooLarge ? 'BODY_TOO_LARGE' : 'INVALID_JSON',
+        message: tooLarge ? 'Request body is too large' : 'Malformed JSON body',
+      },
+      requestId: request.id,
+    });
+  }
   const operational = error instanceof AppError;
   request.log?.error({ err: error, requestId: request.id }, 'Request failed');
   response.status(operational ? error.statusCode : 500).json({

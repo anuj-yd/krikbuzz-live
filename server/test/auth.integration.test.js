@@ -72,6 +72,17 @@ afterAll(async () => {
 });
 
 describe('authentication API', () => {
+  it('returns a generic 400 for malformed JSON', async () => {
+    const response = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"example":');
+    expect(response.status).toBe(400);
+    expect(response.body.error).toEqual({
+      code: 'INVALID_JSON',
+      message: 'Malformed JSON body',
+    });
+  });
   it('signs up a normalized fan and never exposes the password hash', async () => {
     const response = await request(app).post('/api/auth/signup').send({
       name: 'Anuj',
@@ -136,19 +147,19 @@ describe('authentication API', () => {
     expect(response.body.error.code).toBe('EMAIL_IN_USE');
   });
 
-  it('allows exactly one of two concurrent duplicate signups', async () => {
+  it('allows exactly one of 50 concurrent duplicate signups at the database boundary', async () => {
     const payload = {
       name: 'Concurrent Fan',
       email: 'race@example.com',
       password: 'StrongPassword123',
     };
-    const responses = await Promise.all([
-      request(app).post('/api/auth/signup').send(payload),
-      request(app).post('/api/auth/signup').send(payload),
-    ]);
-    expect(responses.map((response) => response.status).sort()).toEqual([
-      201, 409,
-    ]);
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        request(app).post('/api/auth/signup').send(payload),
+      ),
+    );
+    expect(responses.filter(({ status }) => status === 201)).toHaveLength(1);
+    expect(responses.filter(({ status }) => status === 409)).toHaveLength(49);
     expect(await User.countDocuments({ email: 'race@example.com' })).toBe(1);
   });
 

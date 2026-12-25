@@ -1,4 +1,5 @@
 import { FanChat } from './fan-chat.jsx';
+import { BallFeed } from './ball-feed.jsx';
 
 const features = ['Live score', 'Ball-by-ball', 'Predictions', 'Fan chat'];
 
@@ -61,6 +62,7 @@ export function AppShell() {
             </p>
           </article>
         </section>
+        <BallFeed />
         <FanChat />
       </main>
     </div>

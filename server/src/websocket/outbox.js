@@ -11,7 +11,13 @@ export function startDispatcher({ Outbox, publisher, logger }) {
       const event = await Outbox.findOneAndUpdate(
         {
           type: {
-            $in: ['ball.persisted', 'leaderboard.updated', 'chat.approved'],
+            $in: [
+              'ball.persisted',
+              'leaderboard.updated',
+              'chat.approved',
+              'commentary.generated',
+              'innings_summary.generated',
+            ],
           },
           status: { $in: ['pending', 'processing'] },
           availableAt: { $lte: new Date() },

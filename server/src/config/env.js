@@ -29,9 +29,15 @@ const environmentSchema = z
     REDIS_URL: z.url().default('redis://localhost:6379'),
     JWT_SECRET: z.string().min(32).optional(),
     JWT_EXPIRES_IN: z.string().min(1).default('1d'),
-    ADMIN_NAME: z.string().min(1).optional(),
-    ADMIN_EMAIL: z.email().optional(),
-    ADMIN_PASSWORD: z.string().min(12).max(128).optional(),
+    ADMIN_NAME: optionalProviderSetting,
+    ADMIN_EMAIL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.email().optional(),
+    ),
+    ADMIN_PASSWORD: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(12).max(128).optional(),
+    ),
     CLIENT_URL: z.url().default('http://localhost:5173'),
     OPENROUTER_API_KEY: optionalProviderSetting,
     OPENROUTER_COMMENTARY_MODEL: optionalProviderSetting,
@@ -45,6 +51,13 @@ const environmentSchema = z
       .max(10000)
       .default(2000),
     OPENROUTER_RETRIES: z.coerce.number().int().min(0).max(2).default(1),
+    OPENROUTER_MAX_OUTPUT_TOKENS: z.coerce
+      .number()
+      .int()
+      .min(64)
+      .max(512)
+      .default(180),
+    AI_JOBS_PER_MINUTE: z.coerce.number().int().min(1).max(300).default(30),
     AI_ENABLED: environmentBoolean('false'),
     SIMULATOR_ENABLED: environmentBoolean('true'),
     SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).default(3000),

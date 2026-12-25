@@ -250,7 +250,7 @@ Authenticated user to control cost. Body: `{ "question": "Who is the top scorer?
 { "answer": "Player A is the top scorer with 64 runs." }
 ```
 
-An additive `citations` array may be included. If stored data cannot answer, the endpoint returns `200` with a clear non-answer. Errors: `400`, `401`, `404`, `429`, `503 AI_UNAVAILABLE`. It must never fabricate match statistics.
+Unsupported questions return `200` with `{"answer":"I don't have enough match data to answer that question."}`. Provider errors return the deterministic answer when the snapshot contains sufficient facts. Errors include `400`, `401`, `404`, `429 ASK_RATE_LIMITED` with `Retry-After`, and `503 ASK_UNAVAILABLE` if rate limiting cannot be enforced. See the [Phase 7 report](PHASE_7_REPORT.md) for supported intents and snapshot scope.
 
 ## Simulation
 

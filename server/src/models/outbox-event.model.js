@@ -26,10 +26,12 @@ const outboxEventSchema = new mongoose.Schema(
     },
     attempts: { type: Number, min: 0, default: 0 },
     claim: String,
+    aiEnqueuedAt: Date,
     availableAt: { type: Date, default: Date.now },
   },
   { timestamps: true },
 );
+outboxEventSchema.index({ type: 1, status: 1, aiEnqueuedAt: 1, _id: 1 });
 
 outboxEventSchema.index(
   { status: 1, availableAt: 1 },

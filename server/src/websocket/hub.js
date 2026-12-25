@@ -1,5 +1,6 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { channelFor } from './outbox.js';
+import { deliveryLines } from '../services/ai-grounding.js';
 
 const batchSize = 128;
 const maxBufferedBytes = 256 * 1024;
@@ -17,6 +18,7 @@ function frame(ball, matchId) {
     isLegal: ball.isLegal,
     score: ball.score,
     persistedAt: ball.createdAt,
+    commentary: ball.extras ? deliveryLines(ball)[0] : undefined,
   };
 }
 
@@ -127,7 +129,9 @@ export async function attachHub({
     try {
       const ball = JSON.parse(raw);
       if (
-        ['leaderboard', 'chat'].includes(ball.type) &&
+        ['leaderboard', 'chat', 'commentary', 'innings_summary'].includes(
+          ball.type,
+        ) &&
         ball.matchId === room.id
       ) {
         for (const client of room.clients) send(client, raw);

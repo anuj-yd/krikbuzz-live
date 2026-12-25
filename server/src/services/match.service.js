@@ -1,4 +1,6 @@
 import { AppError } from '../utils/app-error.js';
+import { deliveryLines } from './ai-grounding.js';
+import { AiArtifact } from '../models/ai-artifact.model.js';
 
 function scoreView(state) {
   return {
@@ -79,9 +81,20 @@ export function createMatchService({ matchRepository }) {
           statusCode: 404,
           code: 'MATCH_NOT_FOUND',
         });
-      return (await matchRepository.findBallsSince(match._id, since)).map(
-        (ball) => ballView(ball, publicId),
-      );
+      const balls = await matchRepository.findBallsSince(match._id, since);
+      if (!balls.length) return [];
+      const artifacts = await AiArtifact.find({
+        matchId: match._id,
+        kind: 'commentary',
+        seq: { $gt: since, $lte: balls.at(-1).seq },
+      })
+        .select('seq text')
+        .lean();
+      const lines = new Map(artifacts.map(({ seq, text }) => [seq, text]));
+      return balls.map((ball) => ({
+        ...ballView(ball, publicId),
+        commentary: lines.get(ball.seq) ?? deliveryLines(ball)[0],
+      }));
     },
   };
 }

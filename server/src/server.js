@@ -31,6 +31,10 @@ import { ChatMessage } from './models/chat-message.model.js';
 import { createChatService } from './services/chat.service.js';
 import { createChatModerator } from './services/chat-moderation.js';
 import { createOpenRouterClient } from './services/openrouter.client.js';
+import { createMatchAsk } from './services/match-ask.js';
+import { startAiPipeline } from './services/ai-jobs.js';
+import { AiArtifact } from './models/ai-artifact.model.js';
+import { createBullMqConnectionOptions } from './queues/connection.js';
 
 const config = readEnvironment(process.env, { requireJwt: true });
 const logger = createLogger({ level: config.LOG_LEVEL });
@@ -39,6 +43,7 @@ const publisher = createRedisClient(config.REDIS_URL, logger, 'publisher');
 const subscriber = createRedisClient(config.REDIS_URL, logger, 'subscriber');
 let closeHub;
 let stopDispatcher;
+let stopAi;
 let stopSettlement;
 let httpServer;
 let shuttingDown = false;
@@ -57,6 +62,7 @@ async function start() {
   await User.init();
   await Prediction.init();
   await ChatMessage.init();
+  await AiArtifact.init();
   const userRepository = createUserRepository(User);
   const jwtService = createJwtService({
     secret: config.JWT_SECRET,
@@ -77,19 +83,26 @@ async function start() {
     redisClient,
     simulatorSeed: config.SIMULATOR_SEED,
   });
+  const aiClient = createOpenRouterClient({
+    apiKey: config.OPENROUTER_API_KEY,
+    baseUrl: config.OPENROUTER_BASE_URL,
+    timeoutMs: config.OPENROUTER_TIMEOUT_MS,
+    retries: config.OPENROUTER_RETRIES,
+    maxTokens: config.OPENROUTER_MAX_OUTPUT_TOKENS,
+    logger,
+  });
   const matchDependencies = {
+    askDependencies: {
+      redisClient,
+      ask: createMatchAsk({
+        client: aiClient,
+        model: config.OPENROUTER_ASK_MODEL,
+      }),
+    },
     chatDependencies: {
       redisClient,
       chatService: createChatService(
-        createChatModerator(
-          createOpenRouterClient({
-            apiKey: config.OPENROUTER_API_KEY,
-            baseUrl: config.OPENROUTER_BASE_URL,
-            timeoutMs: config.OPENROUTER_TIMEOUT_MS,
-            retries: config.OPENROUTER_RETRIES,
-          }),
-          config.OPENROUTER_MODERATION_MODEL,
-        ),
+        createChatModerator(aiClient, config.OPENROUTER_MODERATION_MODEL),
       ),
     },
     matchService: cricketDomain.matchService,
@@ -113,6 +126,14 @@ async function start() {
     logger,
   });
   stopDispatcher = startDispatcher({ Outbox: OutboxEvent, publisher, logger });
+  if (config.AI_ENABLED)
+    stopAi = startAiPipeline({
+      connection: createBullMqConnectionOptions(config.REDIS_URL),
+      client: aiClient,
+      model: config.OPENROUTER_COMMENTARY_MODEL,
+      logger,
+      jobsPerMinute: config.AI_JOBS_PER_MINUTE,
+    });
   stopSettlement = startSettlementWorker(logger);
   httpServer.listen(config.PORT, () =>
     logger.info({ port: config.PORT }, 'Krikbuzz server listening'),
@@ -132,6 +153,7 @@ async function shutdown(signal, exitCode = 0) {
     closeHub?.();
     await stopSettlement?.();
     await stopDispatcher?.();
+    await stopAi?.();
     if (httpServer)
       await new Promise((resolve, reject) =>
         httpServer.close((error) => (error ? reject(error) : resolve())),

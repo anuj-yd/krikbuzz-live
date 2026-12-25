@@ -250,6 +250,7 @@ export function createDeliveryService({
           await match.save({ session });
           const publicBall = {
             type: 'ball',
+            inningsEnded: transition.inningsCompleted,
             createdAt: storedBall.createdAt,
             ...ballDocument,
             _id: ballId.toString(),

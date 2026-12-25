@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { registerChatRoutes } from './chat.routes.js';
+import { chatRateLimit } from '../middleware/chat-rate-limit.js';
 import { z } from 'zod';
 import {
   leaderboard,
@@ -20,6 +21,7 @@ export function createMatchRouter({
   simulationCoordinator,
   authDependencies,
   chatDependencies,
+  askDependencies,
 }) {
   const router = Router();
   const controller = createMatchController({
@@ -34,6 +36,22 @@ export function createMatchRouter({
   router.get('/', controller.list);
   if (chatDependencies)
     registerChatRoutes(router, authenticated, chatDependencies);
+  if (askDependencies)
+    router.post(
+      '/:id/ask',
+      authenticated,
+      chatRateLimit(askDependencies.redisClient, 'ask'),
+      validateBody(
+        z.strictObject({ question: z.string().trim().min(1).max(500) }),
+      ),
+      async (request, response) =>
+        response.json(
+          await askDependencies.ask(
+            request.params.id,
+            request.validatedBody.question,
+          ),
+        ),
+    );
   router.get('/:id', controller.details);
   router.get('/:id/balls', validateQuery(ballsQuerySchema), controller.balls);
   const cycleId = z

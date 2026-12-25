@@ -67,21 +67,76 @@ export function BallFeed() {
       socket?.close();
     };
   }, []);
+  function ballBadge(ball) {
+    if (ball.wicket || ball.isWicket) {
+      return { label: 'W', color: 'bg-red-600 text-white', outcome: 'WICKET' };
+    }
+    const runs = ball.runs?.total ?? 0;
+    if (runs === 6) {
+      return { label: '6', color: 'bg-emerald-600 text-white', outcome: 'SIX' };
+    }
+    if (runs === 4) {
+      return {
+        label: '4',
+        color: 'bg-emerald-600 text-white',
+        outcome: 'FOUR',
+      };
+    }
+    if (runs === 0) {
+      return {
+        label: '0',
+        color: 'bg-slate-700 text-slate-200',
+        outcome: 'Dot',
+      };
+    }
+    if (runs === 1) {
+      return {
+        label: '1',
+        color: 'bg-slate-700 text-slate-200',
+        outcome: 'Single',
+      };
+    }
+    return {
+      label: String(runs),
+      color: 'bg-slate-700 text-slate-200',
+      outcome: `${runs} runs`,
+    };
+  }
+
   return (
-    <section
-      className="mx-auto max-w-6xl px-5 pb-12 sm:px-8"
-      aria-labelledby="delivery-feed"
-    >
-      <h2 id="delivery-feed" className="text-2xl font-bold">
-        Ball-by-ball commentary
+    <section aria-labelledby="delivery-feed">
+      <h2 id="delivery-feed" className="text-base font-bold text-white">
+        Ball-by-ball
       </h2>
-      {balls.length === 0 && <p>Waiting for deliveries.</p>}
-      <ol className="mt-4 space-y-2">
-        {balls.map((ball) => (
-          <li className="rounded-lg border border-white/10 p-3" key={ball.seq}>
-            {ball.commentary}
-          </li>
-        ))}
+      {balls.length === 0 && (
+        <p className="mt-3 text-sm text-slate-400">Waiting for deliveries.</p>
+      )}
+      <ol className="mt-3 divide-y divide-white/10">
+        {balls.slice(0, 6).map((ball) => {
+          const badge = ballBadge(ball);
+          const overLabel =
+            ball.over !== undefined && ball.delivery !== undefined
+              ? `${ball.over}.${ball.delivery}`
+              : `#${ball.seq}`;
+          return (
+            <li className="flex items-start gap-3 py-3" key={ball.seq}>
+              <span
+                className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${badge.color}`}
+              >
+                {badge.label}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">
+                  {overLabel} · {badge.outcome}
+                </p>
+                <p className="mt-0.5 text-sm text-slate-400">
+                  {ball.commentary ||
+                    `${badge.outcome} on delivery ${overLabel}.`}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

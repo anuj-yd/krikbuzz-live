@@ -23,7 +23,7 @@ describe('AppShell', () => {
     expect(screen.getByText('<b>Fan</b>')).toBeInTheDocument();
     expect(container.querySelector('img, b')).toBeNull();
   });
-  it('renders the accessible Phase 1 shell', () => {
+  it('renders the live match centre shell', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
@@ -32,13 +32,16 @@ describe('AppShell', () => {
       </QueryClientProvider>,
     );
     expect(
-      screen.getByRole('heading', { level: 1, name: /every ball/i }),
+      screen.getByRole('region', { name: /live match scoreboard/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', {
-        level: 2,
-        name: /application infrastructure/i,
-      }),
+      screen.getByRole('heading', { level: 2, name: /ball-by-ball/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /predict next over/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /ask the match/i }),
     ).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import { requestId } from './middleware/request-id.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createMatchRouter } from './routes/match.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createPushRouter } from './routes/push.routes.js';
 
 export function createApp({
   config,
@@ -27,8 +28,10 @@ export function createApp({
   app.use(cors({ origin: config.CLIENT_URL, credentials: true }));
   app.use(express.json({ limit: '32kb' }));
   app.use('/api', createHealthRouter(readinessService));
-  if (authDependencies)
+  if (authDependencies) {
     app.use('/api/auth', createAuthRouter(authDependencies));
+    app.use('/api/push', createPushRouter(authDependencies));
+  }
   if (matchDependencies)
     app.use(
       '/api/matches',

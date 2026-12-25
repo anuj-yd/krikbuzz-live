@@ -126,7 +126,7 @@ async function start() {
     logger,
   });
   stopDispatcher = startDispatcher({ Outbox: OutboxEvent, publisher, logger });
-  if (config.AI_ENABLED)
+  if (config.AI_ENABLED && config.AI_WORKER_EMBEDDED)
     stopAi = startAiPipeline({
       connection: createBullMqConnectionOptions(config.REDIS_URL),
       client: aiClient,
@@ -147,17 +147,20 @@ async function shutdown(signal, exitCode = 0) {
   const forceExit = setTimeout(() => {
     logger.error('Graceful shutdown timed out');
     process.exit(1);
-  }, 10_000);
+  }, 40_000);
   forceExit.unref();
   try {
     closeHub?.();
+    const httpClosed = httpServer?.listening
+      ? new Promise((resolve, reject) =>
+          httpServer.close((error) => (error ? reject(error) : resolve())),
+        )
+      : Promise.resolve();
+    httpServer?.closeIdleConnections();
     await stopSettlement?.();
     await stopDispatcher?.();
     await stopAi?.();
-    if (httpServer)
-      await new Promise((resolve, reject) =>
-        httpServer.close((error) => (error ? reject(error) : resolve())),
-      );
+    await httpClosed;
     await Promise.allSettled([
       disconnectMongo(),
       disconnectRedis(redisClient),

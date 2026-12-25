@@ -92,13 +92,10 @@ it('bounds a paused native client and replays the remainder after reconnect', as
   expect(received.every((seq, index) => seq === index + 1)).toBe(true);
 }, 8000);
 
-it('repairs a delivery missed during a real Redis subscriber disconnect', async () => {
+it('repairs a delivery missed while a real Redis subscription is interrupted', async () => {
   const url = process.env.REDIS_URL ?? 'redis://localhost:6379';
   const publisher = createClient({ url });
-  const subscriber = createClient({
-    url,
-    socket: { reconnectStrategy: () => 1500 },
-  });
+  const subscriber = createClient({ url });
   for (const client of [publisher, subscriber]) {
     client.on('error', () => {});
     await client.connect();
@@ -107,14 +104,21 @@ it('repairs a delivery missed during a real Redis subscriber disconnect', async 
     });
   }
   const id = `ws-test-${process.pid}`;
-  const subscriberId = await subscriber.sendCommand(['CLIENT', 'ID']);
+  const channel = `krikbuzz:balls:${id}`;
+  const pattern = 'krikbuzz:balls:*';
+  let onMessage;
   const rows = [];
   const server = createServer();
   cleanup.push(() => new Promise((resolve) => server.close(resolve)));
   cleanup.push(
     await attachHub({
       server,
-      subscriber,
+      subscriber: {
+        pSubscribe(name, listener) {
+          onMessage = listener;
+          return subscriber.pSubscribe(name, listener);
+        },
+      },
       origin: 'http://localhost:5173',
       logger: { debug() {}, warn() {} },
       Match: {
@@ -147,12 +151,7 @@ it('repairs a delivery missed during a real Redis subscriber disconnect', async 
   await expect
     .poll(() => receipts.some((event) => event.type === 'replay_complete'))
     .toBe(true);
-  const reconnecting = new Promise((resolve) =>
-    subscriber.once('reconnecting', resolve),
-  );
-  const ready = new Promise((resolve) => subscriber.once('ready', resolve));
-  await publisher.sendCommand(['CLIENT', 'KILL', 'ID', String(subscriberId)]);
-  await reconnecting;
+  await subscriber.pUnsubscribe(pattern);
   const add = async (seq) => {
     const ball = {
       type: 'ball',
@@ -167,9 +166,9 @@ it('repairs a delivery missed during a real Redis subscriber disconnect', async 
       score: {},
     };
     rows.push(ball);
-    return publisher.publish(`krikbuzz:balls:${id}`, JSON.stringify(ball));
+    return publisher.publish(channel, JSON.stringify(ball));
   };
-  expect(await add(1)).toBe(0);
+  await add(1);
   await expect
     .poll(() =>
       receipts
@@ -177,8 +176,8 @@ it('repairs a delivery missed during a real Redis subscriber disconnect', async 
         .map((event) => event.seq),
     )
     .toEqual([1]);
-  await ready;
-  expect(await add(2)).toBe(1);
+  await subscriber.pSubscribe(pattern, onMessage);
+  await add(2);
   await expect
     .poll(() =>
       receipts

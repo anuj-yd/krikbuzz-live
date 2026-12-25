@@ -4,7 +4,9 @@ coverage/
 .env
 .env.*
 !.env.example
+/deploy/*.env
 playwright-report/
 test-results/
 *.log
 .DS_Store
+/audit-report.json

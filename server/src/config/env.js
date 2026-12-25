@@ -39,6 +39,8 @@ const environmentSchema = z
       z.string().min(12).max(128).optional(),
     ),
     CLIENT_URL: z.url().default('http://localhost:5173'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
+    AI_WORKER_EMBEDDED: environmentBoolean('true'),
     OPENROUTER_API_KEY: optionalProviderSetting,
     OPENROUTER_COMMENTARY_MODEL: optionalProviderSetting,
     OPENROUTER_ASK_MODEL: optionalProviderSetting,
@@ -67,6 +69,57 @@ const environmentSchema = z
       .default('info'),
   })
   .superRefine((environment, context) => {
+    if (environment.NODE_ENV === 'production') {
+      const issue = (key, message) =>
+        context.addIssue({ code: 'custom', path: [key], message });
+      const origin = URL.canParse(environment.CLIENT_URL)
+        ? new URL(environment.CLIENT_URL)
+        : null;
+      if (
+        origin?.protocol !== 'https:' ||
+        environment.CLIENT_URL !== origin.origin
+      ) {
+        issue(
+          'CLIENT_URL',
+          'must be the exact public HTTPS origin without a trailing slash',
+        );
+      }
+      const redis = URL.canParse(environment.REDIS_URL)
+        ? new URL(environment.REDIS_URL)
+        : null;
+      if (redis?.protocol !== 'rediss:' || !redis.password) {
+        issue('REDIS_URL', 'must use authenticated rediss:// in production');
+      }
+      const mongo = environment.MONGODB_URI;
+      const options = new URLSearchParams(mongo.split('?')[1]);
+      const settings = new Map(
+        [...options].map(([key, value]) => [
+          key.toLowerCase(),
+          value.toLowerCase(),
+        ]),
+      );
+      if (
+        (!mongo.startsWith('mongodb+srv://') &&
+          !(
+            mongo.startsWith('mongodb://') && settings.get('tls') === 'true'
+          )) ||
+        !/^mongodb(?:\+srv)?:\/\/[^/@]+:[^/@]+@/.test(mongo) ||
+        settings.get('tls') === 'false' ||
+        settings.get('ssl') === 'false' ||
+        [
+          'tlsinsecure',
+          'tlsallowinvalidcertificates',
+          'tlsallowinvalidhostnames',
+        ].some((key) => settings.get(key) === 'true')
+      ) {
+        issue(
+          'MONGODB_URI',
+          'must use an authenticated MongoDB URI with verified TLS',
+        );
+      }
+      if (!environment.OPENROUTER_BASE_URL.startsWith('https://'))
+        issue('OPENROUTER_BASE_URL', 'must use HTTPS in production');
+    }
     if (environment.NODE_ENV === 'production' && !environment.JWT_SECRET) {
       context.addIssue({
         code: 'custom',

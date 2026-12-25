@@ -9,6 +9,37 @@ export default defineConfig(({ mode }) => {
   const webSocketUrl = new URL(
     environment.VITE_WS_URL || 'ws://localhost:4000/ws',
   );
+  if (
+    process.env.VERCEL_ENV === 'production' ||
+    environment.VITE_REQUIRE_SECURE_ORIGINS === 'true'
+  ) {
+    if (
+      !environment.VITE_API_URL ||
+      apiUrl.protocol !== 'https:' ||
+      apiUrl.pathname.replace(/\/$/, '') !== '/api' ||
+      apiUrl.username ||
+      apiUrl.password ||
+      apiUrl.search ||
+      apiUrl.hash
+    ) {
+      throw new Error(
+        'Set VITE_API_URL to the public HTTPS backend ending in /api',
+      );
+    }
+    if (
+      !environment.VITE_WS_URL ||
+      webSocketUrl.protocol !== 'wss:' ||
+      webSocketUrl.pathname !== '/ws' ||
+      webSocketUrl.username ||
+      webSocketUrl.password ||
+      webSocketUrl.search ||
+      webSocketUrl.hash
+    ) {
+      throw new Error(
+        'Set VITE_WS_URL to the public WSS backend ending in /ws',
+      );
+    }
+  }
   return {
     plugins: [react()],
     server: {

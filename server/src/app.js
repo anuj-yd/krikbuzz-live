@@ -20,6 +20,7 @@ export function createApp({
 }) {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', config.TRUST_PROXY_HOPS || false);
   app.use(requestId);
   app.use(
     pinoHttp({ logger, genReqId: (request) => request.id ?? randomUUID() }),
@@ -30,7 +31,8 @@ export function createApp({
   app.use('/api', createHealthRouter(readinessService));
   if (authDependencies) {
     app.use('/api/auth', createAuthRouter(authDependencies));
-    app.use('/api/push', createPushRouter(authDependencies));
+    if (config.NODE_ENV !== 'production')
+      app.use('/api/push', createPushRouter(authDependencies));
   }
   if (matchDependencies)
     app.use(

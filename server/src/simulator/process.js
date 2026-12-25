@@ -24,10 +24,12 @@ async function start() {
     connectMongo(config.MONGODB_URI, logger),
     connectRedis(redisClient, logger),
   ]);
+  if (stopping) return;
   const domain = await createCricketDomain({
     redisClient,
     simulatorSeed: config.SIMULATOR_SEED,
   });
+  if (stopping) return;
   simulator = createSimulator({
     coordinator: domain.simulationCoordinator,
     intervalMs: config.SIMULATOR_INTERVAL_MS,
@@ -44,8 +46,17 @@ async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   logger.info({ signal }, 'Simulator shutdown started');
-  await simulator?.stop();
+  const deadline = setTimeout(() => {
+    logger.error('Simulator shutdown timed out');
+    process.exit(1);
+  }, 40_000).unref();
+  const [drain] = await Promise.allSettled([simulator?.stop()]);
   await Promise.allSettled([disconnectMongo(), disconnectRedis(redisClient)]);
+  clearTimeout(deadline);
+  if (drain.status === 'rejected') {
+    logger.error({ err: drain.reason }, 'Simulator shutdown failed');
+    process.exit(1);
+  }
   process.exit(0);
 }
 

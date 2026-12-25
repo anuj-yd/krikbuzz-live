@@ -21,6 +21,7 @@
     "check:connections": "npm run check:connections -w @krikbuzz/server",
     "check:mongo": "npm run check:mongo -w @krikbuzz/server",
     "check:redis": "npm run check:redis -w @krikbuzz/server",
+    "verify:remote": "node scripts/verify-deployment.js",
     "infra:up": "docker compose up -d mongo mongo-init redis",
     "infra:down": "docker compose down"
   },

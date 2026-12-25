@@ -5,12 +5,19 @@ export function createReadinessService({ mongoConnection, redisClient }) {
       await Promise.allSettled([
         (async () => {
           if (mongoConnection.readyState === 1) {
-            await mongoConnection.db.admin().ping();
+            await mongoConnection.db
+              .admin()
+              .command({ ping: 1 }, { timeoutMS: 1500 });
             dependencies.mongodb = 'ok';
           }
         })(),
         (async () => {
-          if (redisClient.isReady && (await redisClient.ping()) === 'PONG')
+          if (
+            redisClient.isReady &&
+            (await redisClient
+              .withCommandOptions({ timeout: 1500, rejectInFlight: true })
+              .ping()) === 'PONG'
+          )
             dependencies.redis = 'ok';
         })(),
       ]);

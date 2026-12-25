@@ -1,5 +1,11 @@
-const CACHE_NAME = 'krikbuzz-shell-v1';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.svg', '/icon-512.svg'];
+const CACHE_NAME = 'krikbuzz-shell-v2';
+const SHELL_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icon-192.svg',
+  '/icon-512.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -14,7 +20,11 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)),
+          keys
+            .filter(
+              (key) => key.startsWith('krikbuzz-shell-') && key !== CACHE_NAME,
+            )
+            .map((key) => caches.delete(key)),
         ),
       ),
   );
@@ -25,21 +35,46 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  // Never cache authenticated or API responses
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) return;
+  if (
+    url.origin !== self.location.origin ||
+    request.headers.has('authorization')
+  )
+    return;
+  if (
+    url.pathname === '/api' ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/ws')
+  )
+    return;
+  const navigation = request.mode === 'navigate';
+  if (
+    !navigation &&
+    !url.pathname.startsWith('/assets/') &&
+    !SHELL_ASSETS.includes(url.pathname)
+  )
+    return;
 
   event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request).then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        }),
-    ),
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      if (!navigation && url.pathname.startsWith('/assets/')) {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+      }
+      try {
+        const response = await fetch(request);
+        if (response.ok)
+          await cache
+            .put(navigation ? '/index.html' : request, response.clone())
+            .catch(() => {});
+        return response;
+      } catch {
+        return (
+          (await cache.match(navigation ? '/index.html' : request)) ??
+          Response.error()
+        );
+      }
+    })(),
   );
 });
 
@@ -57,5 +92,15 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(event.notification.data?.url || '/'));
+  let destination = new URL('/', self.location.origin);
+  try {
+    const candidate = new URL(
+      event.notification.data?.url || '/',
+      self.location.origin,
+    );
+    if (candidate.origin === self.location.origin) destination = candidate;
+  } catch {
+    /* Keep the app origin for invalid notification URLs. */
+  }
+  event.waitUntil(self.clients.openWindow(destination.href));
 });

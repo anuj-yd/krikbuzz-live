@@ -4,4 +4,11 @@ node_modules
 **/dist
 coverage
 .env*
+**/.env*
+deploy/*.env
+**/coverage
+**/test-results
+**/playwright-report
+audit-report.json
+docs/screenshots
 *.log

@@ -1,0 +1,10 @@
+{$API_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	@app path /api/* /ws
+	handle @app {
+		reverse_proxy api:4000
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

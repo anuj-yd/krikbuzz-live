@@ -1,0 +1,68 @@
+x-backend: &backend
+  image: krikbuzz-server:local
+  build:
+    context: .
+    dockerfile: server/Dockerfile
+  env_file: ${BACKEND_ENV_FILE:-./server/.env.production}
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 45s
+
+services:
+  api:
+    <<: *backend
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      TRUST_PROXY_HOPS: '1'
+      AI_WORKER_EMBEDDED: 'false'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/api/ready',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})",
+        ]
+      interval: 15s
+      timeout: 4s
+      start_period: 30s
+      retries: 3
+  simulator:
+    <<: *backend
+    command: ['node', 'server/src/simulator/process.js']
+    environment:
+      NODE_ENV: production
+      SIMULATOR_ENABLED: 'true'
+      AI_ENABLED: 'false'
+    depends_on:
+      api:
+        condition: service_healthy
+  worker:
+    <<: *backend
+    command: ['node', 'server/src/workers/ai-process.js']
+    environment:
+      NODE_ENV: production
+      AI_ENABLED: 'true'
+    depends_on:
+      api:
+        condition: service_healthy
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_HOST: ${API_HOST:?Set API_HOST to the public backend DNS name}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/backend.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  caddy-data:
+  caddy-config:

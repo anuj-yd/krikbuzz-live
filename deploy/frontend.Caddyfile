@@ -1,0 +1,8 @@
+:8080 {
+	root * /srv
+	encode zstd gzip
+	@fresh path /sw.js /index.html
+	header @fresh Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}

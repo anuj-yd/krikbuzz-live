@@ -71,7 +71,10 @@ export function BallFeed() {
     if (ball.wicket || ball.isWicket) {
       return { label: 'W', color: 'bg-red-600 text-white', outcome: 'WICKET' };
     }
-    const runs = ball.runs?.total ?? 0;
+    const runs =
+    typeof ball.runs === 'number'
+      ? ball.runs
+      : (ball.runs?.total ?? ball.totalRuns ?? 0);
     if (runs === 6) {
       return { label: '6', color: 'bg-emerald-600 text-white', outcome: 'SIX' };
     }
@@ -105,13 +108,15 @@ export function BallFeed() {
 
   return (
     <section aria-labelledby="delivery-feed">
-      <h2 id="delivery-feed" className="text-base font-bold text-white">
+      <h2 id="delivery-feed" className="text-base font-bold">
         Ball-by-ball
       </h2>
       {balls.length === 0 && (
-        <p className="mt-3 text-sm text-slate-400">Waiting for deliveries.</p>
+        <p className="mt-3 text-sm" style={{ color: 'var(--kb-muted)' }}>
+          Waiting for deliveries.
+        </p>
       )}
-      <ol className="mt-3 divide-y divide-white/10">
+      <ol className="mt-3 divide-y" style={{ borderColor: 'var(--kb-border)' }}>
         {balls.slice(0, 6).map((ball) => {
           const badge = ballBadge(ball);
           const overLabel =
@@ -119,17 +124,24 @@ export function BallFeed() {
               ? `${ball.over}.${ball.delivery}`
               : `#${ball.seq}`;
           return (
-            <li className="flex items-start gap-3 py-3" key={ball.seq}>
+            <li
+              className="flex items-start gap-3 py-3"
+              style={{ borderColor: 'var(--kb-border)' }}
+              key={ball.seq}
+            >
               <span
                 className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${badge.color}`}
               >
                 {badge.label}
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">
+                <p className="text-sm font-semibold">
                   {overLabel} · {badge.outcome}
                 </p>
-                <p className="mt-0.5 text-sm text-slate-400">
+                <p
+                  className="mt-0.5 text-sm"
+                  style={{ color: 'var(--kb-muted)' }}
+                >
                   {ball.commentary ||
                     `${badge.outcome} on delivery ${overLabel}.`}
                 </p>
